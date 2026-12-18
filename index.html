@@ -243,11 +243,18 @@ av170001"></textarea>
     return API + (item.bvid ? ("?bvid=" + item.bvid) : ("?aid=" + item.aid));
   }
 
+  function readJson(url, opts){
+    return fetch(url, opts).then(function(r){
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
+  }
+  // 先不带凭证（兼容 Access-Control-Allow-Origin: *），失败再带凭证重试
   function fetchJsonDirect(url){
-    return fetch(url, { credentials: "include", cache: "no-store" })
-      .then(function(r){
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
+    return readJson(url, { cache: "no-store" })
+      .catch(function(first){
+        return readJson(url, { cache: "no-store", credentials: "include" })
+          .catch(function(){ throw first; });
       });
   }
   function fetchJsonVia(prefix, url){
