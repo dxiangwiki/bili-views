@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>B站播放量查询</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root{
+    --bg:#0b0e14;
+    --panel:rgba(255,255,255,.045);
+    --line:rgba(255,255,255,.09);
+    --txt:#e8ecf3;
+    --sub:#8b97ab;
+    --pink:#fb7299;
+    --blue:#00aeec;
+  }
+  body{
+    background:
+      radial-gradient(1100px 520px at 12% -8%, rgba(251,114,153,.16), transparent 60%),
+      radial-gradient(900px 480px at 92% 4%, rgba(0,174,236,.15), transparent 62%),
+      var(--bg);
+    color:var(--txt);
+    font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",sans-serif;
+    min-height:100vh;
+    padding:0 16px 64px;
+    -webkit-font-smoothing:antialiased;
+  }
+  .topbar{
+    position:sticky; top:0; z-index:20;
+    display:flex; align-items:center; gap:10px;
+    padding:14px 2px;
+    backdrop-filter:blur(14px);
+    background:linear-gradient(to bottom, rgba(11,14,20,.92), rgba(11,14,20,.55) 70%, transparent);
+  }
+  .logo{
+    width:30px;height:30px;border-radius:9px;
+    background:linear-gradient(135deg,var(--pink),var(--blue));
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:13px;color:#fff;flex:0 0 auto;
+  }
+  .topbar h1{ font-size:15px; font-weight:600; letter-spacing:.2px; }
+  .topbar .sp{ flex:1; }
+  .badge{
+    font-size:11px; color:var(--sub); border:1px solid var(--line);
+    padding:4px 9px; border-radius:99px; white-space:nowrap;
+  }
+  .wrap{ max-width:940px; margin:0 auto; }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:18px;
+    backdrop-filter:blur(8px);
+  }
+  .label{ font-size:12px; color:var(--sub); margin-bottom:9px; display:block; }
+  textarea{
+    width:100%; min-height:88px; resize:vertical;
+    background:rgba(0,0,0,.28);
+    border:1px solid var(--line);
+    border-radius:11px;
+    color:var(--txt);
+    padding:12px 13px;
+    font-size:14px; line-height:1.65;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    outline:none;
+    transition:border-color .18s, box-shadow .18s;
+  }
+  textarea:focus{ border-color:rgba(251,114,153,.6); box-shadow:0 0 0 3px rgba(251,114,153,.12); }
+  textarea::placeholder{ color:#5c6678; }
+
+  .row{ display:flex; gap:10px; align-items:center; margin-top:12px; flex-wrap:wrap; }
+  button{
+    font-family:inherit; cursor:pointer; border:none;
+    border-radius:11px; font-size:14px; font-weight:600;
+    padding:11px 22px; color:#fff;
+    background:linear-gradient(135deg,var(--pink),#e05f86);
+    transition:transform .12s, filter .18s, opacity .18s;
+  }
+  button:hover{ filter:brightness(1.08); }
+  button:active{ transform:translateY(1px) scale(.995); }
+  button:disabled{ opacity:.5; cursor:not-allowed; filter:grayscale(.3); }
+  button.ghost{
+    background:transparent; color:var(--txt);
+    border:1px solid var(--line); font-weight:500;
+  }
+  button.ghost:hover{ border-color:rgba(255,255,255,.24); background:rgba(255,255,255,.04); }
+  button.mini{ padding:7px 13px; font-size:12.5px; border-radius:9px; }
+
+  .check{ display:flex; align-items:center; gap:7px; font-size:13px; color:var(--sub); cursor:pointer; }
+  .check input{ accent-color:var(--pink); width:15px; height:15px; cursor:pointer; }
+
+  #status{ margin-top:14px; font-size:13px; color:var(--sub); min-height:20px; line-height:1.6; }
+  #status .err{ color:#ff8f8f; }
+  #status .ok{ color:#5fd39a; }
+
+  .grid{ display:grid; gap:14px; margin-top:16px; }
+
+  .card{
+    border:1px solid var(--line);
+    border-radius:16px;
+    background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+    overflow:hidden;
+    animation:in .28s ease both;
+  }
+  @keyframes in{ from{ opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
+  .card-head{
+    display:flex; gap:13px; padding:14px;
+  }
+  .cover{
+    width:108px; height:68px; flex:0 0 auto; border-radius:9px;
+    object-fit:cover; background:#1a1f2a; border:1px solid rgba(255,255,255,.07);
+  }
+  .meta{ flex:1; min-width:0; }
+  .title{
+    font-size:14px; font-weight:600; line-height:1.45;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+    color:#f2f5fa;
+  }
+  .title a{ color:inherit; text-decoration:none; }
+  .title a:hover{ color:var(--pink); }
+  .author{ margin-top:6px; font-size:12px; color:var(--sub); display:flex; gap:10px; flex-wrap:wrap; }
+  .author span::before{ content:""; }
+
+  .stats{
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(84px,1fr));
+    border-top:1px solid var(--line);
+  }
+  .stat{ padding:12px 10px; text-align:center; border-right:1px solid var(--line); }
+  .stat:last-child{ border-right:none; }
+  .stat .v{ font-size:16px; font-weight:700; letter-spacing:.2px; }
+  .stat .k{ font-size:11px; color:var(--sub); margin-top:3px; }
+  .stat.main .v{ color:var(--pink); font-size:19px; }
+  .delta{ font-size:10.5px; color:#5fd39a; margin-left:3px; font-weight:600; }
+
+  .card-foot{
+    display:flex; align-items:center; gap:10px; padding:9px 14px;
+    border-top:1px solid var(--line); background:rgba(0,0,0,.16);
+    font-size:11.5px; color:#69748a;
+  }
+  .card-foot .sp{ flex:1; }
+
+  details.adv{ margin-top:16px; font-size:13px; }
+  details.adv summary{ cursor:pointer; color:var(--sub); list-style:none; user-select:none; }
+  details.adv summary::-webkit-details-marker{ display:none; }
+  details.adv summary::before{ content:"▸ "; }
+  details.adv[open] summary::before{ content:"▾ "; }
+  .adv-body{ margin-top:12px; padding:14px; border:1px solid var(--line); border-radius:12px; background:rgba(0,0,0,.2); }
+  .adv-body input{
+    width:100%; background:rgba(0,0,0,.3); border:1px solid var(--line);
+    border-radius:9px; color:var(--txt); padding:9px 11px; font-size:13px;
+    font-family:ui-monospace,Menlo,Consolas,monospace; outline:none;
+  }
+  .adv-body input:focus{ border-color:rgba(0,174,236,.55); }
+  .hint{ font-size:11.5px; color:#65708a; line-height:1.7; margin-top:8px; }
+  .hint code{ background:rgba(255,255,255,.07); padding:1px 5px; border-radius:4px; font-size:11px; }
+
+  .empty{
+    text-align:center; padding:40px 16px; color:#5c6678; font-size:13px; line-height:1.9;
+  }
+  .footnote{
+    margin-top:26px; font-size:11.5px; color:#4d5668; line-height:1.9; text-align:center;
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="logo">B</div>
+  <h1>B站播放量查询</h1>
+  <div class="sp"></div>
+  <div class="badge" id="netBadge"><span>就绪</span></div>
+</div>
+
+<div class="wrap">
+  <div class="panel">
+    <label class="label" for="input">粘贴 BV 号或视频链接（支持多条，每行一个）</label>
+    <textarea id="input" placeholder="BV1aGUhzLEtc
+https://www.bilibili.com/video/BV1aGUhzLEtc/
+av170001"></textarea>
+    <div class="row">
+      <button id="go"><span>查询播放量</span></button>
+      <button class="ghost" id="clear"><span>清空</span></button>
+      <label class="check"><input type="checkbox" id="auto"><span>每 30 秒自动刷新</span></label>
+    </div>
+    <div id="status"></div>
+
+    <details class="adv">
+      <summary><span>数据源设置（连不上时用）</span></summary>
+      <div class="adv-body">
+        <label class="label" for="proxy"><span>自定义代理前缀（可选，转发请求用）</span></label>
+        <input id="proxy" placeholder="https://你的代理域名/?url=">
+        <div class="hint">
+          页面直接请求 B 站接口，若被浏览器的跨域策略拦住，会自动依次尝试公共代理。若都失败，可自建一个免费代理，把前缀填到这里（会拼接 URL 编码后的地址）。留空则只用内置方案。
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="grid" id="results"></div>
+
+  <div class="footnote">
+    数据来自 B 站公开接口，仅用于查看播放量等公开数据。播放量为接口返回的原始数值，非页面展示的四舍五入值。
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var API = "https://api.bilibili.com/x/web-interface/view";
+  var state = { items: [], timer: null };
+  var $ = function(id){ return document.getElementById(id); };
+  var inputEl = $("input"), statusEl = $("status"), resultsEl = $("results"),
+      goBtn = $("go"), clearBtn = $("clear"), autoEl = $("auto"),
+      proxyEl = $("proxy"), netBadge = $("netBadge");
+
+  var BUILTIN_PROXIES = [
+    { name: "allorigins", build: function(u){ return "https://api.allorigins.win/raw?url=" + encodeURIComponent(u); } },
+    { name: "corsproxy.io", build: function(u){ return "https://corsproxy.io/?url=" + encodeURIComponent(u); } },
+    { name: "codetabs", build: function(u){ return "https://api.codetabs.com/v1/proxy?quest=" + encodeURIComponent(u); } }
+  ];
+
+  function setStatus(html, cls){
+    statusEl.innerHTML = cls ? '<span class="' + cls + '">' + html + '</span>' : html;
+  }
+  function setBadge(text, color){
+    netBadge.innerHTML = '<span style="color:' + (color || "#8b97ab") + '">' + text + '</span>';
+  }
+
+  // 从任意输入里解析出 bvid / aid
+  function parseOne(raw){
+    var s = String(raw).trim();
+    if (!s) return null;
+    var bv = s.match(/BV[0-9A-Za-z]{10}/);
+    if (bv) return { bvid: bv[0], key: bv[0] };
+    var av = s.match(/\bav(\d{1,15})\b/i) || s.match(/aid=(\d{1,15})/i);
+    if (av) return { aid: av[1], key: "av" + av[1] };
+    return null;
+  }
+
+  function buildUrl(item){
+    return API + (item.bvid ? ("?bvid=" + item.bvid) : ("?aid=" + item.aid));
+  }
+
+  function fetchJsonDirect(url){
+    return fetch(url, { credentials: "include", cache: "no-store" })
+      .then(function(r){
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      });
+  }
+  function fetchJsonVia(prefix, url){
+    return fetch(prefix + encodeURIComponent(url), { cache: "no-store" })
+      .then(function(r){
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      });
+  }
+
+  // 依次尝试：直连 -> 自定义代理 -> 内置代理
+  function requestView(item){
+    var url = buildUrl(item);
+    var chain = [{ name: "直连", fn: function(){ return fetchJsonDirect(url); } }];
+    var custom = proxyEl.value.trim();
+    if (custom) {
+      chain.push({ name: "自定义代理", fn: function(){ return fetchJsonVia(custom, url); } });
+    }
+    for (var i = 0; i < BUILTIN_PROXIES.length; i++){
+      (function(p){
+        chain.push({ name: p.name, fn: function(){ return fetchJsonVia(p.build(""), url); } });
+      })(BUILTIN_PROXIES[i]);
+    }
+
+    var idx = 0, lastErr = null;
+    function next(){
+      if (idx >= chain.length) return Promise.reject(lastErr || new Error("全部请求方式均失败"));
+      var step = chain[idx++];
+      return step.fn().then(function(json){
+        if (!json || typeof json.code === "undefined") throw new Error(step.name + " 返回内容异常");
+        if (json.code !== 0) {
+          var msg = json.code === -403 ? "被 B 站风控拦截 (-403)"
+                  : json.code === -404 ? "视频不存在 (-404)"
+                  : json.code === -352 ? "风控校验失败 (-352)"
+                  : (json.message || ("code " + json.code));
+          var e = new Error(msg);
+          e.apiCode = json.code;
+          if (json.code === -404) throw e;       // 业务错误不再重试
+          throw e;
+        }
+        json.__via = step.name;
+        return json;
+      }).catch(function(err){
+        lastErr = err;
+        return next();
+      });
+    }
+    return next();
+  }
+
+  function fmtNum(n){
+    if (n === null || n === undefined) return "-";
+    n = Number(n);
+    if (n >= 100000000) return (n / 100000000).toFixed(2).replace(/\.?0+$/, "") + " 亿";
+    if (n >= 10000) return (n / 10000).toFixed(1).replace(/\.0$/, "") + " 万";
+    return n.toLocaleString("zh-CN");
+  }
+  function fmtDuration(sec){
+    if (!sec && sec !== 0) return "";
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+    var pad = function(x){ return x < 10 ? "0" + x : "" + x; };
+    return h > 0 ? (h + ":" + pad(m) + ":" + pad(s)) : (m + ":" + pad(s));
+  }
+  function fmtDate(ts){
+    if (!ts) return "";
+    var d = new Date(ts * 1000);
+    return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  }
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c];
+    });
+  }
+
+  function renderCard(it){
+    var d = it.data;
+    var stat = d.stat || {};
+    var delta = "-";
+    if (it.prevView !== undefined && it.prevView !== null) {
+      var diff = stat.view - it.prevView;
+      delta = diff > 0 ? "+" + diff.toLocaleString("zh-CN") : (diff === 0 ? "无变化" : diff);
+    }
+    var cover = d.pic ? d.pic.replace(/^http:/, "https:") : "";
+    var el = document.createElement("div");
+    el.className = "card";
+    el.innerHTML =
+      '<div class="card-head">' +
+        (cover ? '<img class="cover" src="' + esc(cover) + '@108w_68h_1c.webp" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility=\'hidden\'">' : '') +
+        '<div class="meta">' +
+          '<div class="title"><a href="https://www.bilibili.com/video/' + esc(d.bvid) + '/" target="_blank" rel="noopener">' + esc(d.title) + '</a></div>' +
+          '<div class="author"><span>' + esc((d.owner && d.owner.name) || "未知UP") + '</span><span>· ' + esc(fmtDate(d.pubdate)) + '</span><span>· ' + esc(fmtDuration(d.duration)) + '</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="stats">' +
+        '<div class="stat main"><div class="v">' + esc(fmtNum(stat.view)) + (it.prevView !== undefined ? '<span class="delta">' + esc(delta) + '</span>' : '') + '</div><div class="k">播放量</div></div>' +
+        '<div class="stat"><div class="v">' + esc(fmtNum(stat.danmaku)) + '</div><div class="k">弹幕</div></div>' +
+        '<div class="stat"><div class="v">' + esc(fmtNum(stat.like)) + '</div><div class="k">点赞</div></div>' +
+        '<div class="stat"><div class="v">' + esc(fmtNum(stat.coin)) + '</div><div class="k">投币</div></div>' +
+        '<div class="stat"><div class="v">' + esc(fmtNum(stat.favorite)) + '</div><div class="k">收藏</div></div>' +
+        '<div class="stat"><div class="v">' + esc(fmtNum(stat.share)) + '</div><div class="k">分享</div></div>' +
+      '</div>' +
+      '<div class="card-foot">' +
+        '<span>' + esc(d.bvid) + '</span>' +
+        '<span class="sp"></span>' +
+        '<span>' + esc(stat.view) + ' 次播放</span>' +
+      '</div>';
+    return el;
+  }
+
+  function render(){
+    resultsEl.innerHTML = "";
+    if (!state.items.length){
+      var e = document.createElement("div");
+      e.className = "empty";
+      e.innerHTML = "<span>粘贴视频链接或 BV 号，点「查询播放量」</span><br><span>可以一次查多条，用换行分隔</span>";
+      resultsEl.appendChild(e);
+      return;
+    }
+    state.items.forEach(function(it){
+      if (it.error){
+        var box = document.createElement("div");
+        box.className = "card";
+        box.innerHTML = '<div class="card-foot" style="padding:14px;background:none;border:none;color:#ff8f8f;font-size:13px"><span>' +
+          esc(it.key) + '：' + esc(it.error) + '</span></div>';
+        resultsEl.appendChild(box);
+      } else {
+        resultsEl.appendChild(renderCard(it));
+      }
+    });
+  }
+
+  function query(keepPrev){
+    var lines = inputEl.value.split(/[\n,，;；\s]+/).filter(function(x){ return x.trim(); });
+    var targets = [], seen = {};
+    lines.forEach(function(line){
+      var p = parseOne(line);
+      if (p && !seen[p.key]) { seen[p.key] = 1; targets.push(p); }
+    });
+
+    if (!targets.length){
+      setStatus("没有识别到有效的 BV 号或视频链接", "err");
+      return Promise.resolve();
+    }
+
+    goBtn.disabled = true;
+    setStatus("正在查询 " + targets.length + " 个视频…");
+    setBadge("查询中", "#00aeec");
+
+    var prevMap = {};
+    if (keepPrev) {
+      state.items.forEach(function(it){ if (!it.error) prevMap[it.key] = it.data.stat.view; });
+    }
+
+    var done = 0, okCount = 0, viaUsed = "";
+    return targets.reduce(function(chain, t){
+      return chain.then(function(){
+        return requestView(t).then(function(json){
+          var data = json.data;
+          var item = { key: t.bvid || ("av" + t.aid), data: data, via: json.__via };
+          if (prevMap[item.key] !== undefined) item.prevView = prevMap[item.key];
+          state.items = state.items.filter(function(x){ return x.key !== item.key; });
+          state.items.push(item);
+          okCount++;
+          viaUsed = json.__via;
+        }).catch(function(err){
+          state.items = state.items.filter(function(x){ return x.key !== t.bvid; });
+          state.items.push({ key: t.bvid || ("av" + t.aid), error: err.message || "请求失败" });
+        }).then(function(){
+          done++;
+          setStatus("已完成 " + done + "/" + targets.length + " …");
+        });
+      });
+    }, Promise.resolve()).then(function(){
+      goBtn.disabled = false;
+      render();
+      var failCount = targets.length - okCount;
+      if (okCount === 0){
+        setStatus('<span class="err">查询失败。' + lastFailHint + '</span>');
+        setBadge("请求失败", "#ff8f8f");
+      } else {
+        var extra = failCount ? ("，" + failCount + " 个失败") : "";
+        setStatus('<span class="ok">成功获取 ' + okCount + ' 个视频的播放量' + extra + (viaUsed ? "（通道：" + viaUsed + "）" : "") + '</span>');
+        setBadge("正常", "#5fd39a");
+      }
+    });
+  }
+
+  var lastFailHint = "浏览器跨域限制或 B 站风控可能导致失败，可在「数据源设置」里配置自己的代理。";
+
+  goBtn.addEventListener("click", function(){ query(false); });
+  clearBtn.addEventListener("click", function(){
+    inputEl.value = "";
+    state.items = [];
+    setStatus("");
+    render();
+    setBadge("就绪");
+  });
+  inputEl.addEventListener("keydown", function(e){
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") query(false);
+  });
+
+  autoEl.addEventListener("change", function(){
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    if (autoEl.checked){
+      if (!state.items.length){ autoEl.checked = false; setStatus("先查询一次再开启自动刷新", "err"); return; }
+      state.timer = setInterval(function(){ query(true); }, 30000);
+    }
+  });
+
+  try {
+    var savedProxy = localStorage.getItem("bili_proxy") || "";
+    proxyEl.value = savedProxy;
+  } catch(e){}
+  proxyEl.addEventListener("change", function(){
+    try { localStorage.setItem("bili_proxy", proxyEl.value.trim()); } catch(e){}
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
